@@ -112,4 +112,13 @@ if (require.main === module) {
   });
 }
 
+app.get('/ai/test', async (_request, response) => {
+  try {
+    const text = await aiService.askRaw('You are a helpful assistant.', 'Say hello in one short sentence.');
+    response.json({ reply: text });
+  } catch (error) {
+    response.status(503).json({ error: 'AI-функція тимчасово недоступна, спробуйте пізніше.' });
+  }
+});
+
 module.exports = { createApp };
