@@ -1,173 +1,220 @@
-const form = document.querySelector('#service-record-form');
-const formTitle = document.querySelector('#form-title');
-const errorMessage = document.querySelector('#error-message');
-const recordList = document.querySelector('#service-record-list');
-const submitButton = document.querySelector('#submit-button');
-const cancelEditButton = document.querySelector('#cancel-edit-button');
-const numberFormatter = new Intl.NumberFormat('uk-UA');
-const currencyFormatter = new Intl.NumberFormat('uk-UA', {
-  style: 'currency',
-  currency: 'UAH'
-});
-let editingRecordId = null;
+const faultInput = document.getElementById('fault-description');
+const diagnoseBtn = document.getElementById('diagnose-btn');
+const aiLoading = document.getElementById('ai-loading');
+const aiFeedback = document.getElementById('ai-feedback');
+const aiResultBox = document.getElementById('ai-result');
+const aiComponentEl = document.getElementById('ai-component');
+const aiUrgencyEl = document.getElementById('ai-urgency');
+const aiAdviceEl = document.getElementById('ai-advice');
 
-async function requestJson(url, options) {
-  const response = await fetch(url, options);
-  const body = response.status === 204 ? null : await response.json();
+const recordForm = document.getElementById('record-form');
+const dateInput = document.getElementById('date');
+const mileageInput = document.getElementById('mileage');
+const costInput = document.getElementById('cost');
+const urgencySelect = document.getElementById('urgency');
+const workTypeInput = document.getElementById('workType');
+const notesInput = document.getElementById('notes');
+const clearBtn = document.getElementById('clear-btn');
+const formFeedback = document.getElementById('form-feedback');
+const recordsBody = document.getElementById('records-body');
 
-  if (!response.ok) {
-    throw new Error(body.error || 'Не вдалося виконати запит.');
+function showFeedback(el, message, type) {
+  el.textContent = message;
+  el.className = `feedback ${type}`;
+}
+
+function hideFeedback(el) {
+  el.textContent = '';
+  el.className = 'feedback hidden';
+}
+
+function setAiLoading(isLoading) {
+  diagnoseBtn.disabled = isLoading;
+  aiLoading.classList.toggle('hidden', !isLoading);
+}
+
+function setDefaultDate() {
+  if (!dateInput.value) {
+    dateInput.value = new Date().toISOString().slice(0, 10);
   }
-
-  return body;
 }
 
-function showError(message) {
-  errorMessage.textContent = message;
-  errorMessage.hidden = false;
-}
+diagnoseBtn.addEventListener('click', async () => {
+  const description = faultInput.value.trim();
+  hideFeedback(aiFeedback);
 
-function resetForm() {
-  form.reset();
-  editingRecordId = null;
-  formTitle.textContent = 'Новий запис';
-  submitButton.textContent = 'Зберегти запис';
-  cancelEditButton.hidden = true;
-  errorMessage.hidden = true;
-}
-
-function startEditing(record) {
-  editingRecordId = record.id;
-  form.elements.namedItem('date').value = record.date;
-  form.elements.namedItem('mileage').value = record.mileage;
-  form.elements.namedItem('workType').value = record.workType;
-  form.elements.namedItem('cost').value = record.cost;
-  formTitle.textContent = 'Редагувати запис';
-  submitButton.textContent = 'Зберегти зміни';
-  cancelEditButton.hidden = false;
-  errorMessage.hidden = true;
-  form.elements.namedItem('date').focus();
-}
-
-function renderRecords(records) {
-  recordList.replaceChildren();
-
-  if (records.length === 0) {
-    const emptyState = document.createElement('li');
-    emptyState.className = 'empty-state';
-    emptyState.textContent = 'Записів поки немає. Додайте перший вище.';
-    recordList.append(emptyState);
+  if (!description) {
+    showFeedback(aiFeedback, 'Спочатку введіть опис несправності.', 'error');
     return;
   }
 
-  records.forEach((record) => {
-    const item = document.createElement('li');
-    item.className = 'record-card';
+  setAiLoading(true);
 
-    const details = document.createElement('dl');
-    details.className = 'record-details';
-
-    const fields = [
-      ['Вид робіт', record.workType],
-      ['Дата', record.date],
-      ['Пробіг', `${numberFormatter.format(record.mileage)} км`],
-      ['Вартість', currencyFormatter.format(record.cost)]
-    ];
-
-    fields.forEach(([label, value]) => {
-      const field = document.createElement('div');
-      const term = document.createElement('dt');
-      term.textContent = label;
-
-      const description = document.createElement('dd');
-      description.textContent = value;
-
-      field.append(term, description);
-      details.append(field);
+  try {
+    const response = await fetch('/api/ai/diagnose', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ description })
     });
 
-    const editButton = document.createElement('button');
-    editButton.className = 'edit-button';
-    editButton.type = 'button';
-    editButton.textContent = 'Редагувати';
-    editButton.addEventListener('click', () => startEditing(record));
+    const data = await response.json().catch(() => ({}));
 
-    const deleteButton = document.createElement('button');
-    deleteButton.className = 'delete-button';
-    deleteButton.type = 'button';
-    deleteButton.textContent = 'Видалити';
-    deleteButton.addEventListener('click', () => deleteRecord(record));
+    if (!response.ok) {
+      showFeedback(
+        aiFeedback,
+        data.error || 'AI-функція тимчасово недоступна, спробуйте пізніше.',
+        'error'
+      );
+      return;
+    }
 
-    const actions = document.createElement('div');
-    actions.className = 'record-actions';
-    actions.append(editButton, deleteButton);
+    aiComponentEl.textContent = data.component || '';
+    aiUrgencyEl.textContent = data.urgency || '';
+    aiAdviceEl.textContent = data.advice || '';
+    aiResultBox.classList.remove('hidden');
 
-    item.append(details, actions);
-    recordList.append(item);
-  });
+    if (data.component) {
+      workTypeInput.value = data.component;
+    }
+    if (['low', 'medium', 'high'].includes(data.urgency)) {
+      urgencySelect.value = data.urgency;
+    }
+    if (data.advice) {
+      notesInput.value = data.advice;
+    }
+
+    showFeedback(
+      aiFeedback,
+      'Результат підставлено у форму. Перевірте або відредагуйте поля перед збереженням.',
+      'success'
+    );
+  } catch (_error) {
+    showFeedback(
+      aiFeedback,
+      'Не вдалося з’єднатися із сервером. Спробуйте пізніше.',
+      'error'
+    );
+  } finally {
+    setAiLoading(false);
+  }
+});
+
+recordForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  hideFeedback(formFeedback);
+
+  const workTypeBase = workTypeInput.value.trim();
+  const notesText = notesInput.value.trim();
+  const urgencyValue = urgencySelect.value;
+
+  const combinedWorkType =
+    notesText && urgencyValue
+      ? `${workTypeBase} (${urgencyValue}) — ${notesText}`
+      : notesText
+        ? `${workTypeBase} — ${notesText}`
+        : urgencyValue
+          ? `${workTypeBase} (${urgencyValue})`
+          : workTypeBase;
+
+  const payload = {
+    date: dateInput.value,
+    mileage: Number(mileageInput.value),
+    workType: combinedWorkType,
+    cost: Number(costInput.value)
+  };
+
+  try {
+    const response = await fetch('/api/service-records', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      showFeedback(formFeedback, data.error || 'Не вдалося зберегти запис.', 'error');
+      return;
+    }
+
+    showFeedback(formFeedback, 'Запис збережено.', 'success');
+    recordForm.reset();
+    setDefaultDate();
+    await loadRecords();
+  } catch (_error) {
+    showFeedback(formFeedback, 'Помилка мережі під час збереження.', 'error');
+  }
+});
+
+clearBtn.addEventListener('click', () => {
+  recordForm.reset();
+  aiResultBox.classList.add('hidden');
+  hideFeedback(formFeedback);
+  hideFeedback(aiFeedback);
+  setDefaultDate();
+});
+
+function renderRecords(records) {
+  if (!Array.isArray(records) || records.length === 0) {
+    recordsBody.innerHTML = '<tr><td colspan="5">Записів поки немає.</td></tr>';
+    return;
+  }
+
+  recordsBody.innerHTML = records
+    .map(
+      (record) => `
+        <tr>
+          <td>${escapeHtml(record.date ?? '')}</td>
+          <td>${escapeHtml(String(record.mileage ?? ''))}</td>
+          <td>${escapeHtml(record.workType ?? '')}</td>
+          <td>${escapeHtml(String(record.cost ?? ''))}</td>
+          <td>
+            <button type="button" class="danger" data-delete-id="${escapeHtml(String(record.id))}">
+              Видалити
+            </button>
+          </td>
+        </tr>
+      `
+    )
+    .join('');
+}
+
+function escapeHtml(value) {
+  return value
+    .replaceAll('&', '&')
+    .replaceAll('<', '<')
+    .replaceAll('>', '>')
+    .replaceAll('"', '"')
+    .replaceAll("'", ''');
 }
 
 async function loadRecords() {
   try {
-    const records = await requestJson('/api/service-records');
-    renderRecords(records);
-  } catch (error) {
-    showError(error.message);
-  }
-}
-
-async function deleteRecord(record) {
-  if (!window.confirm(`Видалити запис «${record.workType}»?`)) {
-    return;
-  }
-
-  try {
-    await requestJson(`/api/service-records/${encodeURIComponent(record.id)}`, {
-      method: 'DELETE'
-    });
-
-    if (editingRecordId === record.id) {
-      resetForm();
+    const response = await fetch('/api/service-records');
+    if (!response.ok) {
+      recordsBody.innerHTML = '<tr><td colspan="5">Не вдалося завантажити записи.</td></tr>';
+      return;
     }
-
-    await loadRecords();
-  } catch (error) {
-    showError(error.message);
+    const records = await response.json();
+    renderRecords(records);
+  } catch (_error) {
+    recordsBody.innerHTML = '<tr><td colspan="5">Помилка завантаження записів.</td></tr>';
   }
 }
 
-form.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  errorMessage.hidden = true;
+recordsBody.addEventListener('click', async (event) => {
+  const button = event.target.closest('button[data-delete-id]');
+  if (!button) return;
 
-  const recordId = editingRecordId;
-  const formData = new FormData(form);
-  const record = {
-    date: formData.get('date'),
-    mileage: Number(formData.get('mileage')),
-    workType: formData.get('workType'),
-    cost: Number(formData.get('cost'))
-  };
+  const id = button.getAttribute('data-delete-id');
+  const response = await fetch(`/api/service-records/${encodeURIComponent(id)}`, {
+    method: 'DELETE'
+  });
 
-  try {
-    await requestJson(
-      recordId
-        ? `/api/service-records/${encodeURIComponent(recordId)}`
-        : '/api/service-records',
-      {
-        method: recordId ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(record)
-      }
-    );
-
-    resetForm();
+  if (response.ok) {
     await loadRecords();
-  } catch (error) {
-    showError(error.message);
   }
 });
 
-cancelEditButton.addEventListener('click', resetForm);
-
+setDefaultDate();
 loadRecords();

@@ -1,54 +1,126 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="uk">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Сервісна книжка автомобіля</title>
-    <link rel="stylesheet" href="/styles.css">
-    <script src="/app.js" defer></script>
-  </head>
-  <body>
-    <main class="page">
-      <header class="page-header">
-        <p class="eyebrow">Історія технічного обслуговування</p>
-        <h1>Сервісна книжка автомобіля</h1>
-        <p class="intro">Зберігайте роботи, пробіг і витрати в одному місці.</p>
-      </header>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Сервісна книжка автомобіля</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <main class="container">
+    <h1>Сервісна книжка автомобіля</h1>
 
-      <section class="panel" aria-labelledby="form-title">
-        <h2 id="form-title">Новий запис</h2>
-        <form id="service-record-form">
-          <label>
-            Дата
-            <input name="date" type="date" required>
-          </label>
-          <label>
-            Пробіг, км
-            <input name="mileage" type="number" min="0" step="any" required>
-          </label>
-          <label>
-            Вид робіт
-            <input name="workType" type="text" maxlength="200" required>
-          </label>
-          <label>
-            Вартість, грн
-            <input name="cost" type="number" min="0" step="any" required>
-          </label>
-          <div class="form-actions">
-            <button id="submit-button" type="submit">Зберегти запис</button>
-            <button id="cancel-edit-button" class="secondary-button" type="button" hidden>Скасувати</button>
+    <section class="card">
+      <h2>AI-діагностика несправності</h2>
+      <div class="field">
+        <label for="fault-description">Опис несправності</label>
+        <textarea
+          id="fault-description"
+          rows="3"
+          placeholder="Наприклад: під час гальмування з’являється скрип спереду і тягне вліво"
+        ></textarea>
+      </div>
+
+      <div class="actions">
+        <button id="diagnose-btn" type="button">Визначити вузол і терміновість</button>
+        <span id="ai-loading" class="loader hidden" aria-live="polite">
+          <span class="spinner"></span>
+          Модель аналізує опис...
+        </span>
+      </div>
+
+      <div id="ai-feedback" class="feedback hidden" role="status"></div>
+
+      <div id="ai-result" class="ai-result hidden">
+        <p><strong>Вузол:</strong> <span id="ai-component"></span></p>
+        <p><strong>Терміновість:</strong> <span id="ai-urgency"></span></p>
+        <p><strong>Порада:</strong> <span id="ai-advice"></span></p>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Новий запис сервісної книжки</h2>
+      <form id="record-form">
+        <div class="grid">
+          <div class="field">
+            <label for="date">Дата</label>
+            <input id="date" name="date" type="date" required />
           </div>
-        </form>
-        <p id="error-message" class="message" role="alert" hidden></p>
-      </section>
 
-      <section class="records-section" aria-labelledby="records-title">
-        <div class="section-heading">
-          <h2 id="records-title">Історія обслуговування</h2>
-          <span class="sort-note">Спочатку найбільший пробіг</span>
+          <div class="field">
+            <label for="mileage">Пробіг (км)</label>
+            <input id="mileage" name="mileage" type="number" min="0" step="1" required />
+          </div>
+
+          <div class="field">
+            <label for="cost">Вартість (грн)</label>
+            <input id="cost" name="cost" type="number" min="0" step="0.01" required />
+          </div>
+
+          <div class="field">
+            <label for="urgency">Терміновість (AI / уточнення)</label>
+            <select id="urgency" name="urgency">
+              <option value="">— не вказано —</option>
+              <option value="low">low (низька)</option>
+              <option value="medium">medium (середня)</option>
+              <option value="high">high (висока)</option>
+            </select>
+          </div>
         </div>
-        <ul id="service-record-list" class="record-list" aria-live="polite"></ul>
-      </section>
-    </main>
-  </body>
+
+        <div class="field">
+          <label for="workType">Вид робіт / вузол</label>
+          <input
+            id="workType"
+            name="workType"
+            type="text"
+            placeholder="Наприклад: Гальмівна система"
+            required
+          />
+        </div>
+
+        <div class="field">
+          <label for="notes">Порада / примітки</label>
+          <textarea
+            id="notes"
+            name="notes"
+            rows="2"
+            placeholder="Можна відредагувати пораду від AI перед збереженням"
+          ></textarea>
+        </div>
+
+        <div class="actions">
+          <button id="save-btn" type="submit">Зберегти запис</button>
+          <button id="clear-btn" type="button" class="secondary">Очистити форму</button>
+        </div>
+
+        <div id="form-feedback" class="feedback hidden" role="status"></div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Історія обслуговування</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Дата</th>
+              <th>Пробіг</th>
+              <th>Вид робіт / вузол</th>
+              <th>Вартість</th>
+              <th>Дії</th>
+            </tr>
+          </thead>
+          <tbody id="records-body">
+            <tr>
+              <td colspan="5">Завантаження...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
 </html>

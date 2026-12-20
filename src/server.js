@@ -8,6 +8,7 @@ const {
   getServiceRecords,
   updateServiceRecord
 } = require('./storage/serviceRecordStorage');
+const { AiService, ALLOWED_URGENCIES } = require('./services/aiService');
 
 function createServiceRecord(id, body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -31,14 +32,28 @@ function sendValidationError(response, error) {
   return response.status(400).json({ error: error.message });
 }
 
+function validateDiagnosis(result) {
+  if (!result || typeof result !== 'object') {
+    return false;
+  }
+
+  const hasComponent = typeof result.component === 'string' && result.component.trim().length > 0;
+  const hasUrgency = ALLOWED_URGENCIES.has(result.urgency);
+  const hasAdvice = typeof result.advice === 'string' && result.advice.trim().length > 0;
+
+  return hasComponent && hasUrgency && hasAdvice;
+}
+
 function createApp() {
   const app = express();
+  const aiService = new AiService();
 
+  app.disable('x-powered-by');
   app.use(express.json());
   app.use(express.static(path.join(__dirname, 'public')));
 
   app.get('/api/service-records', (_request, response) => {
-    const records = getServiceRecords()
+    const records = [...getServiceRecords()]
       .sort((firstRecord, secondRecord) => secondRecord.mileage - firstRecord.mileage);
 
     response.json(records);
@@ -83,6 +98,42 @@ function createApp() {
     }
 
     return response.status(204).end();
+  });
+
+  app.post('/api/ai/diagnose', async (request, response) => {
+    const description = request.body?.description;
+
+    if (typeof description !== 'string' || description.trim().length === 0) {
+      return response.status(400).json({ error: 'Введіть опис несправності.' });
+    }
+
+    try {
+      const diagnosis = await aiService.diagnoseFault(description);
+
+      if (!validateDiagnosis(diagnosis)) {
+        return response.status(422).json({
+          error: 'Модель повернула неповну або некоректну відповідь. Перевірте опис або заповніть поля вручну.'
+        });
+      }
+
+      return response.json(diagnosis);
+    } catch (error) {
+      if (error.name === 'TimeoutError' || error.name === 'AbortError') {
+        return response.status(504).json({ error: 'AI-функція не встигла відповісти, спробуйте пізніше.' });
+      }
+      if (error instanceof SyntaxError) {
+        return response.status(502).json({ error: 'Модель повернула некоректний JSON, спробуйте ще раз.' });
+      }
+      if (
+        error.cause?.code === 'ECONNREFUSED' ||
+        error.code === 'MODEL_NOT_FOUND' ||
+        error.code === 'OLLAMA_HTTP_ERROR'
+      ) {
+        return response.status(503).json({ error: 'AI-функція тимчасово недоступна, спробуйте пізніше.' });
+      }
+      console.error(error);
+      return response.status(500).json({ error: 'Не вдалося обробити запит. Спробуйте пізніше.' });
+    }
   });
 
   app.use((error, _request, response, next) => {
