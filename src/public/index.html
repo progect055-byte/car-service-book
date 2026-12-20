@@ -39,6 +39,35 @@
     </section>
 
     <section class="card">
+      <h2>Запитання по сервісній книжці (RAG)</h2>
+      <div class="field">
+        <label for="rag-question">Запитання за записами</label>
+        <input
+          id="rag-question"
+          type="text"
+          placeholder="Наприклад: Коли міняли гальмівні колодки?"
+        />
+      </div>
+
+      <div class="actions">
+        <button id="ask-btn" type="button">Запитати</button>
+        <span id="rag-loading" class="loader hidden" aria-live="polite">
+          <span class="spinner"></span>
+          Шукаю записи та формую відповідь...
+        </span>
+      </div>
+
+      <div id="rag-feedback" class="feedback hidden" role="status"></div>
+
+      <div id="rag-result" class="ai-result hidden">
+        <p><strong>Відповідь:</strong></p>
+        <p id="rag-answer"></p>
+        <p><strong>Джерела:</strong></p>
+        <ul id="rag-sources"></ul>
+      </div>
+    </section>
+
+    <section class="card">
       <h2>Новий запис сервісної книжки</h2>
       <form id="record-form">
         <div class="grid">

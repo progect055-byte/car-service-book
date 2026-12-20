@@ -22,3 +22,11 @@
 ## Як запустити
 Запустіть застосунок з кореня проєкту командою `npm --prefix src start` і відкрийте `http://localhost:3000`.
 Щоб виконати перевірки, запустіть `npm --prefix src test`.
+
+## RAG / pgvector setup
+
+```bash
+docker run -d --name ragdb -e POSTGRES_PASSWORD=postgres -p 5433:5432 pgvector/pgvector:pg17
+docker exec ragdb psql -U postgres -c "CREATE EXTENSION IF NOT EXISTS vector;"
+docker exec ragdb psql -U postgres -c "CREATE TABLE IF NOT EXISTS record_embeddings (record_id text PRIMARY KEY, content text NOT NULL, embedding vector(768) NOT NULL);"
+docker exec -it ollama ollama pull embeddinggemma
