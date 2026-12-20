@@ -33,11 +33,34 @@ function addServiceRecord(record) {
   return serviceRecord;
 }
 
+function updateServiceRecord(id, record) {
+  const records = getServiceRecords();
+  const recordIndex = records.findIndex((existingRecord) => existingRecord.id === id);
+
+  if (recordIndex === -1) {
+    return null;
+  }
+
+  const serviceRecord = new ServiceRecord({
+    id,
+    date: record.date,
+    mileage: record.mileage,
+    workType: record.workType,
+    cost: record.cost
+  });
+
+  records[recordIndex] = serviceRecord;
+  fs.writeFileSync(storagePath, `${JSON.stringify(records, null, 2)}\n`, 'utf8');
+
+  return serviceRecord;
+}
+
 initializeServiceRecordStorage();
 
 module.exports = {
   addServiceRecord,
   getServiceRecords,
   initializeServiceRecordStorage,
-  storagePath
+  storagePath,
+  updateServiceRecord
 };

@@ -2,7 +2,33 @@ const express = require('express');
 const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const ServiceRecord = require('./models/serviceRecord');
-const { addServiceRecord, getServiceRecords } = require('./storage/serviceRecordStorage');
+const {
+  addServiceRecord,
+  getServiceRecords,
+  updateServiceRecord
+} = require('./storage/serviceRecordStorage');
+
+function createServiceRecord(id, body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new TypeError('Надішліть дані запису у форматі JSON-об’єкта.');
+  }
+
+  return new ServiceRecord({
+    id,
+    date: body.date,
+    mileage: body.mileage,
+    workType: body.workType,
+    cost: body.cost
+  });
+}
+
+function sendValidationError(response, error) {
+  if (!(error instanceof TypeError)) {
+    throw error;
+  }
+
+  return response.status(400).json({ error: error.message });
+}
 
 function createApp() {
   const app = express();
@@ -18,30 +44,34 @@ function createApp() {
   });
 
   app.post('/api/service-records', (request, response) => {
-    if (!request.body || typeof request.body !== 'object' || Array.isArray(request.body)) {
-      return response.status(400).json({ error: 'Надішліть дані запису у форматі JSON-об’єкта.' });
-    }
-
     let serviceRecord;
 
     try {
-      serviceRecord = new ServiceRecord({
-        id: randomUUID(),
-        date: request.body.date,
-        mileage: request.body.mileage,
-        workType: request.body.workType,
-        cost: request.body.cost
-      });
+      serviceRecord = createServiceRecord(randomUUID(), request.body);
     } catch (error) {
-      if (!(error instanceof TypeError)) {
-        throw error;
-      }
-
-      return response.status(400).json({ error: error.message });
+      return sendValidationError(response, error);
     }
 
     const savedRecord = addServiceRecord(serviceRecord);
     return response.status(201).json(savedRecord);
+  });
+
+  app.put('/api/service-records/:id', (request, response) => {
+    let serviceRecord;
+
+    try {
+      serviceRecord = createServiceRecord(request.params.id, request.body);
+    } catch (error) {
+      return sendValidationError(response, error);
+    }
+
+    const updatedRecord = updateServiceRecord(request.params.id, serviceRecord);
+
+    if (!updatedRecord) {
+      return response.status(404).json({ error: 'Запис не знайдено.' });
+    }
+
+    return response.json(updatedRecord);
   });
 
   app.use((error, _request, response, next) => {

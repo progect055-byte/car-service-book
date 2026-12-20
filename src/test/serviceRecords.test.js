@@ -95,6 +95,75 @@ test('the record list includes all fields and sorts higher mileage first', async
   });
 });
 
+test('updating a service record persists the changed fields and returns them in the list', async () => {
+  await withEmptyStorage(async (url) => {
+    const createResponse = await fetch(`${url}/api/service-records`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        date: '2026-03-10',
+        mileage: 12000,
+        workType: 'Діагностика',
+        cost: 750
+      })
+    });
+    const createdRecord = await createResponse.json();
+    const updatedFields = {
+      date: '2026-11-15',
+      mileage: 58000,
+      workType: 'Заміна гальм',
+      cost: 4200
+    };
+
+    const updateResponse = await fetch(`${url}/api/service-records/${createdRecord.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updatedFields)
+    });
+
+    assert.equal(updateResponse.status, 200);
+    const updatedRecord = await updateResponse.json();
+    assert.deepEqual(updatedRecord, { id: createdRecord.id, ...updatedFields });
+
+    const listResponse = await fetch(`${url}/api/service-records`);
+    assert.deepEqual(await listResponse.json(), [updatedRecord]);
+    assert.deepEqual(JSON.parse(fs.readFileSync(storagePath, 'utf8')), [updatedRecord]);
+  });
+});
+
+test('updating with negative mileage or cost is rejected without changing the saved record', async () => {
+  await withEmptyStorage(async (url) => {
+    const originalRecord = {
+      date: '2026-03-10',
+      mileage: 12000,
+      workType: 'Діагностика',
+      cost: 750
+    };
+    const createResponse = await fetch(`${url}/api/service-records`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(originalRecord)
+    });
+    const createdRecord = await createResponse.json();
+
+    for (const [field, value, message] of [
+      ['mileage', -1, 'Пробіг'],
+      ['cost', -1, 'Вартість']
+    ]) {
+      const response = await fetch(`${url}/api/service-records/${createdRecord.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...originalRecord, [field]: value })
+      });
+
+      assert.equal(response.status, 400);
+      assert.match((await response.json()).error, new RegExp(message));
+    }
+
+    assert.deepEqual(JSON.parse(fs.readFileSync(storagePath, 'utf8')), [createdRecord]);
+  });
+});
+
 test('negative mileage and cost return user-facing validation errors', async () => {
   await withEmptyStorage(async (url) => {
     const baseRecord = {

@@ -34,7 +34,10 @@
             Вартість, грн
             <input name="cost" type="number" min="0" step="any" required>
           </label>
-          <button type="submit">Зберегти запис</button>
+          <div class="form-actions">
+            <button id="submit-button" type="submit">Зберегти запис</button>
+            <button id="cancel-edit-button" class="secondary-button" type="button" hidden>Скасувати</button>
+          </div>
         </form>
         <p id="error-message" class="message" role="alert" hidden></p>
       </section>

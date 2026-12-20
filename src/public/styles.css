@@ -104,7 +104,6 @@ input:focus {
 }
 
 button {
-  grid-column: 1 / -1;
   min-height: 46px;
   border: 0;
   border-radius: 7px;
@@ -117,6 +116,31 @@ button {
 
 button:hover {
   background: #195833;
+}
+
+.form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 10px;
+}
+
+.form-actions button {
+  flex: 1;
+}
+
+.secondary-button {
+  background: #e8f0ea;
+  color: #244b32;
+}
+
+.secondary-button:hover {
+  background: #dce8df;
+}
+
+.edit-button {
+  min-height: 38px;
+  margin-top: 16px;
+  padding: 6px 14px;
 }
 
 .message {
@@ -188,7 +212,7 @@ button:hover {
     grid-template-columns: 1fr;
   }
 
-  button {
+  .form-actions {
     grid-column: auto;
   }
 

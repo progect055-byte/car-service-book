@@ -1,11 +1,15 @@
 const form = document.querySelector('#service-record-form');
+const formTitle = document.querySelector('#form-title');
 const errorMessage = document.querySelector('#error-message');
 const recordList = document.querySelector('#service-record-list');
+const submitButton = document.querySelector('#submit-button');
+const cancelEditButton = document.querySelector('#cancel-edit-button');
 const numberFormatter = new Intl.NumberFormat('uk-UA');
 const currencyFormatter = new Intl.NumberFormat('uk-UA', {
   style: 'currency',
   currency: 'UAH'
 });
+let editingRecordId = null;
 
 async function requestJson(url, options) {
   const response = await fetch(url, options);
@@ -21,6 +25,28 @@ async function requestJson(url, options) {
 function showError(message) {
   errorMessage.textContent = message;
   errorMessage.hidden = false;
+}
+
+function resetForm() {
+  form.reset();
+  editingRecordId = null;
+  formTitle.textContent = 'Новий запис';
+  submitButton.textContent = 'Зберегти запис';
+  cancelEditButton.hidden = true;
+  errorMessage.hidden = true;
+}
+
+function startEditing(record) {
+  editingRecordId = record.id;
+  form.elements.namedItem('date').value = record.date;
+  form.elements.namedItem('mileage').value = record.mileage;
+  form.elements.namedItem('workType').value = record.workType;
+  form.elements.namedItem('cost').value = record.cost;
+  formTitle.textContent = 'Редагувати запис';
+  submitButton.textContent = 'Зберегти зміни';
+  cancelEditButton.hidden = false;
+  errorMessage.hidden = true;
+  form.elements.namedItem('date').focus();
 }
 
 function renderRecords(records) {
@@ -60,7 +86,13 @@ function renderRecords(records) {
       details.append(field);
     });
 
-    item.append(details);
+    const editButton = document.createElement('button');
+    editButton.className = 'edit-button';
+    editButton.type = 'button';
+    editButton.textContent = 'Редагувати';
+    editButton.addEventListener('click', () => startEditing(record));
+
+    item.append(details, editButton);
     recordList.append(item);
   });
 }
@@ -78,6 +110,7 @@ form.addEventListener('submit', async (event) => {
   event.preventDefault();
   errorMessage.hidden = true;
 
+  const recordId = editingRecordId;
   const formData = new FormData(form);
   const record = {
     date: formData.get('date'),
@@ -87,17 +120,24 @@ form.addEventListener('submit', async (event) => {
   };
 
   try {
-    await requestJson('/api/service-records', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(record)
-    });
+    await requestJson(
+      recordId
+        ? `/api/service-records/${encodeURIComponent(recordId)}`
+        : '/api/service-records',
+      {
+        method: recordId ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(record)
+      }
+    );
 
-    form.reset();
+    resetForm();
     await loadRecords();
   } catch (error) {
     showError(error.message);
   }
 });
+
+cancelEditButton.addEventListener('click', resetForm);
 
 loadRecords();
