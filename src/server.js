@@ -90,6 +90,10 @@ function createApp() {
       return next(error);
     }
 
+    if (error.type === 'entity.too.large') {
+      return response.status(413).json({ error: 'Занадто великий JSON-запит.' });
+    }
+
     if (error.type === 'entity.parse.failed') {
       return response.status(400).json({ error: 'Запит містить некоректний JSON.' });
     }
