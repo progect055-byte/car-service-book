@@ -137,10 +137,24 @@ button:hover {
   background: #dce8df;
 }
 
-.edit-button {
-  min-height: 38px;
+.record-actions {
+  display: flex;
+  gap: 10px;
   margin-top: 16px;
+}
+
+.record-actions button {
+  flex: 1;
+  min-height: 38px;
   padding: 6px 14px;
+}
+
+.delete-button {
+  background: #a83939;
+}
+
+.delete-button:hover {
+  background: #872d2d;
 }
 
 .message {

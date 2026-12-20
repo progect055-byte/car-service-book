@@ -13,7 +13,7 @@ let editingRecordId = null;
 
 async function requestJson(url, options) {
   const response = await fetch(url, options);
-  const body = await response.json();
+  const body = response.status === 204 ? null : await response.json();
 
   if (!response.ok) {
     throw new Error(body.error || 'Не вдалося виконати запит.');
@@ -92,7 +92,17 @@ function renderRecords(records) {
     editButton.textContent = 'Редагувати';
     editButton.addEventListener('click', () => startEditing(record));
 
-    item.append(details, editButton);
+    const deleteButton = document.createElement('button');
+    deleteButton.className = 'delete-button';
+    deleteButton.type = 'button';
+    deleteButton.textContent = 'Видалити';
+    deleteButton.addEventListener('click', () => deleteRecord(record));
+
+    const actions = document.createElement('div');
+    actions.className = 'record-actions';
+    actions.append(editButton, deleteButton);
+
+    item.append(details, actions);
     recordList.append(item);
   });
 }
@@ -101,6 +111,26 @@ async function loadRecords() {
   try {
     const records = await requestJson('/api/service-records');
     renderRecords(records);
+  } catch (error) {
+    showError(error.message);
+  }
+}
+
+async function deleteRecord(record) {
+  if (!window.confirm(`Видалити запис «${record.workType}»?`)) {
+    return;
+  }
+
+  try {
+    await requestJson(`/api/service-records/${encodeURIComponent(record.id)}`, {
+      method: 'DELETE'
+    });
+
+    if (editingRecordId === record.id) {
+      resetForm();
+    }
+
+    await loadRecords();
   } catch (error) {
     showError(error.message);
   }

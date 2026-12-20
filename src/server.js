@@ -4,6 +4,7 @@ const path = require('node:path');
 const ServiceRecord = require('./models/serviceRecord');
 const {
   addServiceRecord,
+  deleteServiceRecord,
   getServiceRecords,
   updateServiceRecord
 } = require('./storage/serviceRecordStorage');
@@ -72,6 +73,16 @@ function createApp() {
     }
 
     return response.json(updatedRecord);
+  });
+
+  app.delete('/api/service-records/:id', (request, response) => {
+    const deleted = deleteServiceRecord(request.params.id);
+
+    if (!deleted) {
+      return response.status(404).json({ error: 'Запис не знайдено.' });
+    }
+
+    return response.status(204).end();
   });
 
   app.use((error, _request, response, next) => {

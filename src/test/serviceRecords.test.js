@@ -164,6 +164,44 @@ test('updating with negative mileage or cost is rejected without changing the sa
   });
 });
 
+test('deleting a service record removes it from the persisted list', async () => {
+  await withEmptyStorage(async (url) => {
+    const recordsToCreate = [
+      { date: '2026-03-10', mileage: 12000, workType: 'Діагностика', cost: 750 },
+      { date: '2026-11-15', mileage: 58000, workType: 'Заміна гальм', cost: 4200 }
+    ];
+    const createdRecords = [];
+
+    for (const record of recordsToCreate) {
+      const response = await fetch(`${url}/api/service-records`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(record)
+      });
+
+      createdRecords.push(await response.json());
+    }
+
+    const deleteResponse = await fetch(
+      `${url}/api/service-records/${createdRecords[0].id}`,
+      { method: 'DELETE' }
+    );
+
+    assert.equal(deleteResponse.status, 204);
+    assert.equal(await deleteResponse.text(), '');
+
+    const refreshedListResponse = await fetch(`${url}/api/service-records`);
+    assert.deepEqual(await refreshedListResponse.json(), [createdRecords[1]]);
+    assert.deepEqual(JSON.parse(fs.readFileSync(storagePath, 'utf8')), [createdRecords[1]]);
+
+    const repeatedDeleteResponse = await fetch(
+      `${url}/api/service-records/${createdRecords[0].id}`,
+      { method: 'DELETE' }
+    );
+    assert.equal(repeatedDeleteResponse.status, 404);
+  });
+});
+
 test('negative mileage and cost return user-facing validation errors', async () => {
   await withEmptyStorage(async (url) => {
     const baseRecord = {

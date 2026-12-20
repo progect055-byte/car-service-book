@@ -55,10 +55,25 @@ function updateServiceRecord(id, record) {
   return serviceRecord;
 }
 
+function deleteServiceRecord(id) {
+  const records = getServiceRecords();
+  const recordIndex = records.findIndex((record) => record.id === id);
+
+  if (recordIndex === -1) {
+    return false;
+  }
+
+  records.splice(recordIndex, 1);
+  fs.writeFileSync(storagePath, `${JSON.stringify(records, null, 2)}\n`, 'utf8');
+
+  return true;
+}
+
 initializeServiceRecordStorage();
 
 module.exports = {
   addServiceRecord,
+  deleteServiceRecord,
   getServiceRecords,
   initializeServiceRecordStorage,
   storagePath,
