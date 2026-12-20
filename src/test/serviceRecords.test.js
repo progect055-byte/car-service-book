@@ -1,0 +1,93 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const test = require('node:test');
+const { createApp } = require('../server');
+const { storagePath } = require('../storage/serviceRecordStorage');
+
+async function startServer() {
+  const server = await new Promise((resolve, reject) => {
+    const listener = createApp().listen(0, '127.0.0.1', () => resolve(listener));
+    listener.once('error', reject);
+  });
+
+  return {
+    server,
+    url: `http://127.0.0.1:${server.address().port}`
+  };
+}
+
+async function withEmptyStorage(run) {
+  const originalContent = fs.readFileSync(storagePath);
+  let server;
+
+  try {
+    fs.writeFileSync(storagePath, '[]\n', 'utf8');
+    const runningServer = await startServer();
+    server = runningServer.server;
+    await run(runningServer.url);
+  } finally {
+    if (server) {
+      await new Promise((resolve, reject) => {
+        server.close((error) => error ? reject(error) : resolve());
+      });
+    }
+
+    fs.writeFileSync(storagePath, originalContent);
+  }
+}
+
+test('a created service record is saved and returned in the list', async () => {
+  await withEmptyStorage(async (url) => {
+    const pageResponse = await fetch(url);
+    assert.equal(pageResponse.status, 200);
+    assert.match(await pageResponse.text(), /id="service-record-form"/);
+
+    const createResponse = await fetch(`${url}/api/service-records`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        date: '2026-12-20',
+        mileage: 45000,
+        workType: 'Заміна оливи',
+        cost: 1800
+      })
+    });
+
+    assert.equal(createResponse.status, 201);
+    const createdRecord = await createResponse.json();
+
+    const listResponse = await fetch(`${url}/api/service-records`);
+    assert.equal(listResponse.status, 200);
+    assert.deepEqual(await listResponse.json(), [createdRecord]);
+
+    const persistedRecords = JSON.parse(fs.readFileSync(storagePath, 'utf8'));
+    assert.deepEqual(persistedRecords, [createdRecord]);
+  });
+});
+
+test('negative mileage and cost return user-facing validation errors', async () => {
+  await withEmptyStorage(async (url) => {
+    const baseRecord = {
+      date: '2026-12-20',
+      mileage: 100,
+      workType: 'Перевірка',
+      cost: 100
+    };
+
+    for (const [field, value, message] of [
+      ['mileage', -1, 'Пробіг'],
+      ['cost', -1, 'Вартість']
+    ]) {
+      const response = await fetch(`${url}/api/service-records`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...baseRecord, [field]: value })
+      });
+
+      assert.equal(response.status, 400);
+      assert.match((await response.json()).error, new RegExp(message));
+    }
+
+    assert.deepEqual(JSON.parse(fs.readFileSync(storagePath, 'utf8')), []);
+  });
+});

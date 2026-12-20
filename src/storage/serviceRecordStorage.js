@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const ServiceRecord = require('../models/serviceRecord');
 
 const dataDirectory = path.join(__dirname, '..', 'data');
 const storagePath = path.join(dataDirectory, 'service-records.json');
@@ -12,9 +13,31 @@ function initializeServiceRecordStorage() {
   }
 }
 
+function getServiceRecords() {
+  const records = JSON.parse(fs.readFileSync(storagePath, 'utf8'));
+
+  if (!Array.isArray(records)) {
+    throw new Error('Service record storage must contain a JSON array.');
+  }
+
+  return records.map((record) => new ServiceRecord(record));
+}
+
+function addServiceRecord(record) {
+  const serviceRecord = new ServiceRecord(record);
+  const records = getServiceRecords();
+
+  records.push(serviceRecord);
+  fs.writeFileSync(storagePath, `${JSON.stringify(records, null, 2)}\n`, 'utf8');
+
+  return serviceRecord;
+}
+
 initializeServiceRecordStorage();
 
 module.exports = {
+  addServiceRecord,
+  getServiceRecords,
   initializeServiceRecordStorage,
   storagePath
 };

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Сервісна книжка автомобіля</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-header">
+        <p class="eyebrow">Історія технічного обслуговування</p>
+        <h1>Сервісна книжка автомобіля</h1>
+        <p class="intro">Зберігайте роботи, пробіг і витрати в одному місці.</p>
+      </header>
+
+      <section class="panel" aria-labelledby="form-title">
+        <h2 id="form-title">Новий запис</h2>
+        <form id="service-record-form">
+          <label>
+            Дата
+            <input name="date" type="date" required>
+          </label>
+          <label>
+            Пробіг, км
+            <input name="mileage" type="number" min="0" step="any" required>
+          </label>
+          <label>
+            Вид робіт
+            <input name="workType" type="text" maxlength="200" required>
+          </label>
+          <label>
+            Вартість, грн
+            <input name="cost" type="number" min="0" step="any" required>
+          </label>
+          <button type="submit">Зберегти запис</button>
+        </form>
+        <p id="error-message" class="message" role="alert" hidden></p>
+      </section>
+
+      <section class="records-section" aria-labelledby="records-title">
+        <div class="section-heading">
+          <h2 id="records-title">Історія обслуговування</h2>
+          <span class="sort-note">Спочатку найбільший пробіг</span>
+        </div>
+        <ul id="service-record-list" class="record-list" aria-live="polite"></ul>
+      </section>
+    </main>
+  </body>
+</html>
