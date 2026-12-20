@@ -38,13 +38,29 @@ function renderRecords(records) {
     const item = document.createElement('li');
     item.className = 'record-card';
 
-    const heading = document.createElement('h3');
-    heading.textContent = record.workType;
+    const details = document.createElement('dl');
+    details.className = 'record-details';
 
-    const details = document.createElement('p');
-    details.textContent = `${record.date} · ${numberFormatter.format(record.mileage)} км · ${currencyFormatter.format(record.cost)}`;
+    const fields = [
+      ['Вид робіт', record.workType],
+      ['Дата', record.date],
+      ['Пробіг', `${numberFormatter.format(record.mileage)} км`],
+      ['Вартість', currencyFormatter.format(record.cost)]
+    ];
 
-    item.append(heading, details);
+    fields.forEach(([label, value]) => {
+      const field = document.createElement('div');
+      const term = document.createElement('dt');
+      term.textContent = label;
+
+      const description = document.createElement('dd');
+      description.textContent = value;
+
+      field.append(term, description);
+      details.append(field);
+    });
+
+    item.append(details);
     recordList.append(item);
   });
 }

@@ -65,6 +65,36 @@ test('a created service record is saved and returned in the list', async () => {
   });
 });
 
+test('the record list includes all fields and sorts higher mileage first', async () => {
+  await withEmptyStorage(async (url) => {
+    const recordsToCreate = [
+      { date: '2026-03-10', mileage: 12000, workType: 'Діагностика', cost: 750 },
+      { date: '2026-11-15', mileage: 58000, workType: 'Заміна гальм', cost: 4200 }
+    ];
+
+    for (const record of recordsToCreate) {
+      const response = await fetch(`${url}/api/service-records`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(record)
+      });
+
+      assert.equal(response.status, 201);
+    }
+
+    const response = await fetch(`${url}/api/service-records`);
+    const records = await response.json();
+
+    assert.deepEqual(
+      records.map(({ date, mileage, workType, cost }) => ({ date, mileage, workType, cost })),
+      [
+        { date: '2026-11-15', mileage: 58000, workType: 'Заміна гальм', cost: 4200 },
+        { date: '2026-03-10', mileage: 12000, workType: 'Діагностика', cost: 750 }
+      ]
+    );
+  });
+});
+
 test('negative mileage and cost return user-facing validation errors', async () => {
   await withEmptyStorage(async (url) => {
     const baseRecord = {
