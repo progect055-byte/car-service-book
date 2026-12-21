@@ -12,6 +12,37 @@ const {
 const { AiService, ALLOWED_URGENCIES } = require('./services/aiService');
 const { EmbeddingService } = require('./services/embeddingService');
 const { VectorStore, formatRecordChunk } = require('./services/vectorStore');
+const { AgentService } = require('./services/agentService');
+const { wrapPromptData } = require('./services/promptData');
+
+const MAX_SHORT_INPUT_CHARS = 1000;
+const MAX_LONG_INPUT_CHARS = 4000;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQUESTS = 10;
+
+function createAiRateLimiter() {
+  const buckets = new Map();
+
+  return (request, response, next) => {
+    const now = Date.now();
+    const clientKey = request.ip || request.socket?.remoteAddress || 'local';
+    const current = buckets.get(clientKey);
+
+    if (!current || now - current.windowStart >= RATE_LIMIT_WINDOW_MS) {
+      buckets.set(clientKey, { windowStart: now, count: 1 });
+      return next();
+    }
+
+    if (current.count >= RATE_LIMIT_MAX_REQUESTS) {
+      return response.status(429).json({
+        error: 'Забагато запитів, спробуйте за хвилину.'
+      });
+    }
+
+    current.count += 1;
+    return next();
+  };
+}
 
 function createServiceRecord(id, body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -47,20 +78,35 @@ function validateDiagnosis(result) {
   return hasComponent && hasUrgency && hasAdvice;
 }
 
-function loadAi2SystemPrompt() {
-  const promptPath = path.join(process.cwd(), 'Prompts', 'ai2-system.txt');
+function loadPromptFile(fileName, fallbackText) {
+  const promptPath = path.join(process.cwd(), 'Prompts', fileName);
   if (!fs.existsSync(promptPath)) {
-    return [
-      'ROLE: You are an assistant inside the app Car Service Book.',
-      'TASK: Answer the user question using ONLY the CONTEXT.',
-      'RULES:',
-      '- Answer in Ukrainian, briefly.',
-      '- If the CONTEXT does not contain the answer, say that there is no answer in the user records. Do not invent facts.',
-      '- At the end, list the numbers of the context items you used, for example: [1], [3].'
-    ].join('\n');
+    return fallbackText;
   }
-
   return fs.readFileSync(promptPath, 'utf8');
+}
+
+function sendAiError(response, error, fallbackMessage) {
+  if (error.name === 'TimeoutError' || error.name === 'AbortError' || error.code === 'OLLAMA_TIMEOUT') {
+    return response.status(503).json({
+      error: 'AI-функція тимчасово недоступна, решта застосунку працює.'
+    });
+  }
+  if (
+    error.cause?.code === 'ECONNREFUSED' ||
+    error.code === 'MODEL_NOT_FOUND' ||
+    error.code === 'OLLAMA_HTTP_ERROR' ||
+    error.code === 'OLLAMA_RETRYABLE'
+  ) {
+    return response.status(503).json({
+      error: 'AI-функція тимчасово недоступна, решта застосунку працює.'
+    });
+  }
+  if (error instanceof SyntaxError) {
+    return response.status(502).json({ error: 'Модель повернула некоректний JSON, спробуйте ще раз.' });
+  }
+  console.error(error);
+  return response.status(503).json({ error: fallbackMessage });
 }
 
 function createApp() {
@@ -68,7 +114,20 @@ function createApp() {
   const aiService = new AiService();
   const embeddingService = new EmbeddingService();
   const vectorStore = new VectorStore();
-  const ai2SystemPrompt = loadAi2SystemPrompt();
+  const agentService = new AgentService(aiService, {
+    embeddings: embeddingService,
+    vectorStore
+  });
+  const aiRateLimiter = createAiRateLimiter();
+
+  const ai2SystemPrompt = loadPromptFile(
+    'ai2-system.txt',
+    'Answer in Ukrainian using only <context>. Cite [1], [2].'
+  );
+  const ai3SystemPrompt = loadPromptFile(
+    'ai3-system.txt',
+    'You are an agent inside Car Service Book. Answer in Ukrainian. Never delete records.'
+  );
 
   async function syncRecordEmbedding(record) {
     try {
@@ -81,7 +140,7 @@ function createApp() {
   }
 
   app.disable('x-powered-by');
-  app.use(express.json());
+  app.use(express.json({ limit: '100kb' }));
   app.use(express.static(path.join(__dirname, 'public')));
 
   app.get('/api/service-records', (_request, response) => {
@@ -140,15 +199,18 @@ function createApp() {
     return response.status(204).end();
   });
 
-  app.post('/api/ai/diagnose', async (request, response) => {
+  app.post('/api/ai/diagnose', aiRateLimiter, async (request, response) => {
     const description = request.body?.description;
 
     if (typeof description !== 'string' || description.trim().length === 0) {
       return response.status(400).json({ error: 'Введіть опис несправності.' });
     }
+    if (description.length > MAX_LONG_INPUT_CHARS) {
+      return response.status(400).json({ error: 'Текст занадто довгий (максимум 4000 символів).' });
+    }
 
     try {
-      const diagnosis = await aiService.diagnoseFault(description);
+      const diagnosis = await aiService.diagnoseFault(description, 'ai-1');
 
       if (!validateDiagnosis(diagnosis)) {
         return response.status(422).json({
@@ -158,29 +220,18 @@ function createApp() {
 
       return response.json(diagnosis);
     } catch (error) {
-      if (error.name === 'TimeoutError' || error.name === 'AbortError') {
-        return response.status(504).json({ error: 'AI-функція не встигла відповісти, спробуйте пізніше.' });
-      }
-      if (error instanceof SyntaxError) {
-        return response.status(502).json({ error: 'Модель повернула некоректний JSON, спробуйте ще раз.' });
-      }
-      if (
-        error.cause?.code === 'ECONNREFUSED' ||
-        error.code === 'MODEL_NOT_FOUND' ||
-        error.code === 'OLLAMA_HTTP_ERROR'
-      ) {
-        return response.status(503).json({ error: 'AI-функція тимчасово недоступна, спробуйте пізніше.' });
-      }
-      console.error(error);
-      return response.status(500).json({ error: 'Не вдалося обробити запит. Спробуйте пізніше.' });
+      return sendAiError(response, error, 'AI-функція тимчасово недоступна, решта застосунку працює.');
     }
   });
 
-  app.post('/api/ai/ask', async (request, response) => {
+  app.post('/api/ai/ask', aiRateLimiter, async (request, response) => {
     const question = request.body?.question;
 
     if (typeof question !== 'string' || question.trim().length === 0) {
       return response.status(400).json({ error: 'Введіть запитання.' });
+    }
+    if (question.length > MAX_SHORT_INPUT_CHARS) {
+      return response.status(400).json({ error: 'Запитання занадто довге (максимум 1000 символів).' });
     }
 
     try {
@@ -194,27 +245,68 @@ function createApp() {
         });
       }
 
-      const context = found
+      const contextText = found
         .map((row, index) => `[${index + 1}] ${row.content}`)
         .join('\n');
 
-      const answer = await aiService.askRaw(
-        ai2SystemPrompt,
-        `CONTEXT:\n${context}\n\nQUESTION: ${question.trim()}`
-      );
+      const promptMessage = [
+        wrapPromptData('context', contextText),
+        wrapPromptData('question', question.trim())
+      ].join('\n');
+
+      const answer = await aiService.askRaw(ai2SystemPrompt, promptMessage, 'ai-2');
 
       return response.json({ answer, sources: found });
     } catch (error) {
-      if (error.name === 'TimeoutError' || error.name === 'AbortError') {
-        return response.status(504).json({ error: 'AI-функція не встигла відповісти, спробуйте пізніше.' });
-      }
-      if (error.cause?.code === 'ECONNREFUSED' || error.code === 'MODEL_NOT_FOUND' || error.code === 'OLLAMA_HTTP_ERROR') {
-        return response.status(503).json({ error: 'AI-функція або база знань тимчасово недоступні.' });
-      }
-      console.error(error);
-      return response.status(500).json({ error: 'Не вдалося обробити запитання. Спробуйте пізніше.' });
+      return sendAiError(response, error, 'AI-функція тимчасово недоступна, решта застосунку працює.');
     }
   });
+
+  app.post('/api/ai/agent', aiRateLimiter, async (request, response) => {
+    const text = request.body?.text;
+
+    if (typeof text !== 'string' || text.trim().length === 0) {
+      return response.status(400).json({ error: 'Введіть запит для агента.' });
+    }
+    if (text.length > MAX_SHORT_INPUT_CHARS) {
+      return response.status(400).json({ error: 'Запит занадто довгий (максимум 1000 символів).' });
+    }
+
+    try {
+      const result = await agentService.run(ai3SystemPrompt, text);
+      return response.json(result);
+    } catch (error) {
+      return sendAiError(response, error, 'AI-функція тимчасово недоступна, решта застосунку працює.');
+    }
+  });
+
+  if (process.env.NODE_ENV !== 'production') {
+    app.get('/api/ai/eval', aiRateLimiter, async (_request, response) => {
+      const evalPath = path.join(process.cwd(), 'Eval', 'ai1-cases.json');
+      if (!fs.existsSync(evalPath)) {
+        return response.status(404).json({ error: 'Файл Eval/ai1-cases.json не знайдено.' });
+      }
+
+      const cases = JSON.parse(fs.readFileSync(evalPath, 'utf8'));
+      const report = [];
+      let passed = 0;
+
+      for (const testCase of cases) {
+        let ok = false;
+        try {
+          const res = await aiService.diagnoseFault(testCase.input, 'eval-ai-1');
+          ok = validateDiagnosis(res);
+        } catch {
+          ok = false;
+        }
+        if (ok) passed += 1;
+        report.push(`${ok ? 'PASS' : 'FAIL'} ${testCase.name}`);
+      }
+
+      report.push(`Pass rate: ${passed}/${cases.length}`);
+      return response.json({ report });
+    });
+  }
 
   app.use((error, _request, response, next) => {
     if (response.headersSent) {
