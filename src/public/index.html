@@ -68,6 +68,35 @@
     </section>
 
     <section class="card">
+      <h2>AI-агент сервісної книжки (AI-3)</h2>
+      <div class="field">
+        <label for="agent-input">Завдання для агента</label>
+        <textarea
+          id="agent-input"
+          rows="2"
+          placeholder="Наприклад: Що зробити з авто найближчим часом? Додай заплановане ТО"
+        ></textarea>
+      </div>
+
+      <div class="actions">
+        <button id="agent-btn" type="button">Виконати</button>
+        <span id="agent-loading" class="loader hidden" aria-live="polite">
+          <span class="spinner"></span>
+          Агент виконує кроки...
+        </span>
+      </div>
+
+      <div id="agent-feedback" class="feedback hidden" role="status"></div>
+
+      <div id="agent-result" class="ai-result hidden">
+        <p><strong>Відповідь:</strong></p>
+        <p id="agent-answer"></p>
+        <p><strong>Виконані дії:</strong></p>
+        <ul id="agent-actions"></ul>
+      </div>
+    </section>
+
+    <section class="card">
       <h2>Новий запис сервісної книжки</h2>
       <form id="record-form">
         <div class="grid">
