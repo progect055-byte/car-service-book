@@ -1,32 +1,34 @@
-# car-service-book# Сервісна книжка автомобіля
+# Car Service Book (Сервісна книжка автомобіля)
 
-Короткий опис: застосунок для власника автомобіля, який допомагає вести облік технічного обслуговування (дата, пробіг, вид робіт, вартість) та отримувати AI-підказки щодо несправностей.
+A full-stack web application for tracking vehicle maintenance history with local LLM capabilities: structured fault triage (AI-1), RAG Q&A over service history (AI-2), and a tool-calling maintenance agent (AI-3).
 
-## Функції MVP
-- Додавання запису про обслуговування
-- Перегляд списку записів
-- Редагування запису
-- Видалення запису
-- Визначення вузла авто та терміновості за описом несправності (AI-1)
+![Main screen](docs/screenshots/main.png)
 
-## Заплановані AI-функції
-- Відповіді на запитання за історією обслуговування (AI-2)
-- Перевірка записів і створення нагадувань за запитом «Що зробити найближчим часом?» (AI-3)
+## Features
+- Full CRUD for service records (date, mileage, work type, cost) with validation and mileage sorting
+- AI-1 (Fault triage): analyzes fault descriptions and returns JSON (`component`, `urgency` in `low|medium|high`, `advice`)
+- AI-2 (RAG): semantic search over PostgreSQL `pgvector` embeddings with source citations
+- AI-3 (Agent): tool-calling agent (`get_today`, `list_services`, `create_service`) limited to 5 steps, no delete permissions
+- AI Reliability & Security: timeouts, retries, rate limiting (10 req/min), latency/token logging, `<tag>` wrapping against prompt injection, and `/api/ai/eval`
 
-## Технології
-- Клієнт: веб-інтерфейс (HTML, CSS, JavaScript)
-- Сервер: Node.js (REST API)
-- Поточне сховище: JSON-файл `src/data/service-records.json` (тимчасово, до підключення SQLite)
-- AI-сервіс: мовна модель (LLM, ключ лише на сервері)
+## Tech stack
+- Runtime & Web: Node.js, Express, HTML5, CSS3, Vanilla JavaScript
+- Database & Vector Store: PostgreSQL 17 + `pgvector` (`ragdb`), Docker
+- Local AI: Ollama (`qwen3:4b-instruct`, `embeddinggemma`)
+- Testing: Node Test Runner (`node --test`)
 
-## Як запустити
-Запустіть застосунок з кореня проєкту командою `npm --prefix src start` і відкрийте `http://localhost:3000`.
-Щоб виконати перевірки, запустіть `npm --prefix src test`.
-
-## RAG / pgvector setup
-
-```bash
-docker run -d --name ragdb -e POSTGRES_PASSWORD=postgres -p 5433:5432 pgvector/pgvector:pg17
-docker exec ragdb psql -U postgres -c "CREATE EXTENSION IF NOT EXISTS vector;"
-docker exec ragdb psql -U postgres -c "CREATE TABLE IF NOT EXISTS record_embeddings (record_id text PRIMARY KEY, content text NOT NULL, embedding vector(768) NOT NULL);"
-docker exec -it ollama ollama pull embeddinggemma
+## Architecture
+```mermaid
+flowchart LR
+  User[User / Browser] --> App[Express Server, Node.js]
+  App --> CRUD[Service Records API & Storage]
+  App --> AI1[AI-1: Fault Triage]
+  App --> AI2[AI-2: RAG Pipeline]
+  App --> AI3[AI-3: Tool-Calling Agent]
+  AI1 --> Chat[Ollama: qwen3:4b-instruct]
+  AI3 --> Chat
+  AI2 --> Chat
+  AI2 --> Embed[Ollama: embeddinggemma]
+  CRUD --> Embed
+  Embed --> Pg[(PostgreSQL + pgvector)]
+  AI3 --> CRUD
