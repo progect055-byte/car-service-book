@@ -6,6 +6,7 @@ const {
 } = require('../storage/serviceRecordStorage');
 const { EmbeddingService } = require('./embeddingService');
 const { VectorStore, formatRecordChunk } = require('./vectorStore');
+const { wrapPromptData } = require('./promptData');
 
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -15,11 +16,7 @@ const TOOL_DEFINITIONS = [
     function: {
       name: 'get_today',
       description: 'Returns today date in yyyy-MM-dd format.',
-      parameters: {
-        type: 'object',
-        properties: {},
-        required: []
-      }
+      parameters: { type: 'object', properties: {}, required: [] }
     }
   },
   {
@@ -27,11 +24,7 @@ const TOOL_DEFINITIONS = [
     function: {
       name: 'list_services',
       description: 'Returns the list of existing service records ordered by mileage descending.',
-      parameters: {
-        type: 'object',
-        properties: {},
-        required: []
-      }
+      parameters: { type: 'object', properties: {}, required: [] }
     }
   },
   {
@@ -66,13 +59,13 @@ class AgentTools {
   getToday() {
     const today = new Date().toISOString().slice(0, 10);
     this.actions.push(`get_today() -> ${today}`);
-    return today;
+    return wrapPromptData('tool_result', today);
   }
 
   listServices() {
     const records = [...this.getRecords()].sort((a, b) => b.mileage - a.mileage);
     this.actions.push(`list_services() -> ${records.length} records`);
-    return JSON.stringify(records);
+    return wrapPromptData('tool_result', JSON.stringify(records));
   }
 
   async createService(args = {}) {
@@ -84,16 +77,16 @@ class AgentTools {
     this.actions.push(`create_service(${date}, ${mileage}, ${work}, ${cost})`);
 
     if (!ISO_DATE_REGEX.test(date)) {
-      return 'Error: date must be in yyyy-MM-dd format.';
+      return wrapPromptData('tool_result', 'Error: date must be in yyyy-MM-dd format.');
     }
     if (!Number.isFinite(mileage) || mileage < 0) {
-      return 'Error: mileage must be a number >= 0.';
+      return wrapPromptData('tool_result', 'Error: mileage must be a number >= 0.');
     }
     if (work.length < 3) {
-      return 'Error: work is required and must be at least 3 characters.';
+      return wrapPromptData('tool_result', 'Error: work is required and must be at least 3 characters.');
     }
     if (!Number.isFinite(cost) || cost < 0) {
-      return 'Error: cost must be a number >= 0.';
+      return wrapPromptData('tool_result', 'Error: cost must be a number >= 0.');
     }
 
     let record;
@@ -106,7 +99,7 @@ class AgentTools {
         cost
       });
     } catch (error) {
-      return `Error: ${error.message}`;
+      return wrapPromptData('tool_result', `Error: ${error.message}`);
     }
 
     const saved = this.addRecord(record);
@@ -121,7 +114,7 @@ class AgentTools {
       }
     }
 
-    return `Created service record with id ${saved.id}.`;
+    return wrapPromptData('tool_result', `Created service record with id ${saved.id}.`);
   }
 
   async execute(name, rawArgs) {
@@ -130,7 +123,7 @@ class AgentTools {
       try {
         args = JSON.parse(rawArgs);
       } catch {
-        return 'Error: invalid JSON arguments.';
+        return wrapPromptData('tool_result', 'Error: invalid JSON arguments.');
       }
     } else if (rawArgs && typeof rawArgs === 'object') {
       args = rawArgs;
@@ -144,7 +137,7 @@ class AgentTools {
       case 'create_service':
         return await this.createService(args);
       default:
-        return `Error: unknown tool "${name}".`;
+        return wrapPromptData('tool_result', `Error: unknown tool "${name}".`);
     }
   }
 }
