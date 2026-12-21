@@ -7,6 +7,22 @@ const aiComponentEl = document.getElementById('ai-component');
 const aiUrgencyEl = document.getElementById('ai-urgency');
 const aiAdviceEl = document.getElementById('ai-advice');
 
+const ragQuestionInput = document.getElementById('rag-question');
+const askBtn = document.getElementById('ask-btn');
+const ragLoading = document.getElementById('rag-loading');
+const ragFeedback = document.getElementById('rag-feedback');
+const ragResultBox = document.getElementById('rag-result');
+const ragAnswerEl = document.getElementById('rag-answer');
+const ragSourcesEl = document.getElementById('rag-sources');
+
+const agentInput = document.getElementById('agent-input');
+const agentBtn = document.getElementById('agent-btn');
+const agentLoading = document.getElementById('agent-loading');
+const agentFeedback = document.getElementById('agent-feedback');
+const agentResultBox = document.getElementById('agent-result');
+const agentAnswerEl = document.getElementById('agent-answer');
+const agentActionsEl = document.getElementById('agent-actions');
+
 const recordForm = document.getElementById('record-form');
 const dateInput = document.getElementById('date');
 const mileageInput = document.getElementById('mileage');
@@ -33,10 +49,29 @@ function setAiLoading(isLoading) {
   aiLoading.classList.toggle('hidden', !isLoading);
 }
 
+function setRagLoading(isLoading) {
+  askBtn.disabled = isLoading;
+  ragLoading.classList.toggle('hidden', !isLoading);
+}
+
+function setAgentLoading(isLoading) {
+  agentBtn.disabled = isLoading;
+  agentLoading.classList.toggle('hidden', !isLoading);
+}
+
 function setDefaultDate() {
   if (!dateInput.value) {
     dateInput.value = new Date().toISOString().slice(0, 10);
   }
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 }
 
 diagnoseBtn.addEventListener('click', async () => {
@@ -60,11 +95,7 @@ diagnoseBtn.addEventListener('click', async () => {
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      showFeedback(
-        aiFeedback,
-        data.error || 'AI-функція тимчасово недоступна, спробуйте пізніше.',
-        'error'
-      );
+      showFeedback(aiFeedback, data.error || 'AI-функція тимчасово недоступна.', 'error');
       return;
     }
 
@@ -73,29 +104,112 @@ diagnoseBtn.addEventListener('click', async () => {
     aiAdviceEl.textContent = data.advice || '';
     aiResultBox.classList.remove('hidden');
 
-    if (data.component) {
-      workTypeInput.value = data.component;
-    }
-    if (['low', 'medium', 'high'].includes(data.urgency)) {
-      urgencySelect.value = data.urgency;
-    }
-    if (data.advice) {
-      notesInput.value = data.advice;
-    }
+    if (data.component) workTypeInput.value = data.component;
+    if (['low', 'medium', 'high'].includes(data.urgency)) urgencySelect.value = data.urgency;
+    if (data.advice) notesInput.value = data.advice;
 
-    showFeedback(
-      aiFeedback,
-      'Результат підставлено у форму. Перевірте або відредагуйте поля перед збереженням.',
-      'success'
-    );
+    showFeedback(aiFeedback, 'Результат підставлено у форму.', 'success');
   } catch (_error) {
-    showFeedback(
-      aiFeedback,
-      'Не вдалося з’єднатися із сервером. Спробуйте пізніше.',
-      'error'
-    );
+    showFeedback(aiFeedback, 'Не вдалося з’єднатися із сервером.', 'error');
   } finally {
     setAiLoading(false);
+  }
+});
+
+function renderRagSources(sources) {
+  if (!Array.isArray(sources) || sources.length === 0) {
+    ragSourcesEl.innerHTML = '<li>Джерел не знайдено.</li>';
+    return;
+  }
+
+  ragSourcesEl.innerHTML = sources
+    .map((item, idx) => {
+      const content = typeof item === 'string' ? item : item?.content ?? '';
+      const idPart = item?.record_id ? ` (ID: ${escapeHtml(String(item.record_id))})` : '';
+      return `<li>[${idx + 1}] ${escapeHtml(content)}${idPart}</li>`;
+    })
+    .join('');
+}
+
+askBtn.addEventListener('click', async () => {
+  const question = ragQuestionInput.value.trim();
+  hideFeedback(ragFeedback);
+
+  if (!question) {
+    showFeedback(ragFeedback, 'Спочатку введіть запитання.', 'error');
+    return;
+  }
+
+  setRagLoading(true);
+
+  try {
+    const response = await fetch('/api/ai/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question })
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      showFeedback(ragFeedback, data.error || 'AI-функція або база знань недоступні.', 'error');
+      return;
+    }
+
+    ragAnswerEl.textContent = data.answer || '';
+    renderRagSources(data.sources);
+    ragResultBox.classList.remove('hidden');
+  } catch (_error) {
+    showFeedback(ragFeedback, 'Помилка мережі під час запиту.', 'error');
+  } finally {
+    setRagLoading(false);
+  }
+});
+
+function renderAgentActions(actions) {
+  if (!Array.isArray(actions) || actions.length === 0) {
+    agentActionsEl.innerHTML = '<li>Інструменти не викликалися.</li>';
+    return;
+  }
+
+  agentActionsEl.innerHTML = actions
+    .map((action) => `<li>${escapeHtml(action)}</li>`)
+    .join('');
+}
+
+agentBtn.addEventListener('click', async () => {
+  const text = agentInput.value.trim();
+  hideFeedback(agentFeedback);
+
+  if (!text) {
+    showFeedback(agentFeedback, 'Спочатку введіть завдання для агента.', 'error');
+    return;
+  }
+
+  setAgentLoading(true);
+
+  try {
+    const response = await fetch('/api/ai/agent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text })
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      showFeedback(agentFeedback, data.error || 'Не вдалося виконати запит агента.', 'error');
+      return;
+    }
+
+    agentAnswerEl.textContent = data.answer || '';
+    renderAgentActions(data.actions);
+    agentResultBox.classList.remove('hidden');
+    await loadRecords();
+  } catch (_error) {
+    showFeedback(agentFeedback, 'Помилка мережі під час роботи агента.', 'error');
+  } finally {
+    setAgentLoading(false);
   }
 });
 
@@ -177,15 +291,6 @@ function renderRecords(records) {
       `
     )
     .join('');
-}
-
-function escapeHtml(value) {
-  return String(value)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
 }
 
 async function loadRecords() {
